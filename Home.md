@@ -10,8 +10,6 @@
 
 ![MiniPG 아키텍처](images/architecture.png)
 
-<sub>원본: `images/architecture.svg` (수정할 때는 SVG를 고친 뒤 PNG로 다시 내보내기)</sub>
-
 | 레포 | 역할 |
 |---|---|
 | [PG-Server](https://github.com/MiniPG/PG-Server) | 결제 생성·승인·조회·취소, 거래 원장, 만료, 정산, 가맹점 인증 |
