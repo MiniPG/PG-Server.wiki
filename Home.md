@@ -8,23 +8,9 @@
 
 ## 아키텍처
 
-```mermaid
-flowchart LR
-    M[가맹점 / k6<br/>노트북] -- HTTPS --> ALB[ALB<br/>pg.on-me-app.com]
-    ALB -- HTTP 8080 --> PG[PG-Server]
-    PG -- JDBC --> PGDB[(PG MySQL)]
-    PG -- HTTP 8081 --> CARD[Card-Server]
-    CARD -- JDBC --> CARDDB[(Card MySQL)]
+![MiniPG 아키텍처](images/architecture.png)
 
-    subgraph 관측
-      PROM[Prometheus] --> GRAF[Grafana]
-      LOKI[Loki] --> GRAF
-    end
-    PG -. 지표 .-> PROM
-    CARD -. 지표 .-> PROM
-    PG -. 로그(Alloy) .-> LOKI
-    CARD -. 로그(Alloy) .-> LOKI
-```
+<sub>원본: `images/architecture.svg` (수정할 때는 SVG를 고친 뒤 PNG로 다시 내보내기)</sub>
 
 | 레포 | 역할 |
 |---|---|
