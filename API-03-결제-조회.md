@@ -1,6 +1,6 @@
 # 결제 조회 `GET /v1/payments/{paymentKey}` · `GET /v1/payments/orders/{orderId}`
 
-> 설명: 가맹점이 자신의 결제 상태와 취소 이력을 paymentKey 또는 주문 번호(orderId)로 조회합니다.
+가맹점이 자신의 결제 상태와 취소 이력을 paymentKey 또는 주문 번호(orderId)로 조회합니다.
 
 ---
 
