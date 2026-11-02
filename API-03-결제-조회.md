@@ -26,9 +26,16 @@ paymentKey는 PG가 결제를 만들 때 발급하는 값이고, 주문 번호�
 
 인덱스 측면에서도 같이 조회하는 것이 맞습니다. `(m_id, order_id)` 유니크 제약은 이 순서로 만들어진 복합 인덱스이기도 합니다. 두 컬럼을 모두 조건으로 주면 인덱스로 한 건을 바로 찾을 수 있지만, 주문 번호만 주면 인덱스의 첫 번째 컬럼인 `m_id`가 없어서 이 인덱스를 제대로 활용하지 못합니다. 이때 중요한 것은 SQL에 조건을 적는 순서가 아니라, 인덱스가 어떤 컬럼 순서로 만들어져 있는가입니다.
 
-### 📌 paymentKey 조회는 결제를 찾은 뒤 가맹점을 확인합니다
+### 📌 paymentKey 조회도 가맹점 ID를 SQL 조건에 함께 넣습니다
 
-paymentKey 조회는 `findOwned()`를 사용합니다. paymentKey로 결제를 찾은 뒤, 그 결제의 mId가 요청한 가맹점과 같은지 확인합니다.
+paymentKey 조회는 `findOwned()`를 사용하고, 주문 번호 조회와 똑같이 가맹점 ID를 SQL 조건에 함께 넣습니다.
+
+```java
+@Query("select p from Payment p where p.mId = :mId and p.paymentKey = :paymentKey")
+Optional<Payment> findByMerchantAndPaymentKey(String mId, String paymentKey);
+```
+
+처음에는 paymentKey로 결제를 먼저 찾은 뒤, Java에서 그 결제의 가맹점 ID를 비교하고 있었습니다.
 
 ```java
 return paymentRepository.findByPaymentKey(paymentKey)
@@ -36,9 +43,9 @@ return paymentRepository.findByPaymentKey(paymentKey)
         .orElseThrow(() -> new PgException(ErrorCode.NOT_FOUND_PAYMENT));
 ```
 
-여기서 `filter`는 가독성을 위한 장식이 아니라 권한 검사입니다. 이 한 줄이 없으면 다른 가맹점의 paymentKey만 알아도 그 결제를 조회하고, 승인하고, 취소할 수 있게 됩니다.
+paymentKey는 전체에서 유일해서 조회 결과가 최대 한 건이기 때문에, 이 방식도 결과는 같았습니다. 하지만 같은 "자기 가맹점의 결제만 찾는다"는 규칙이 주문 번호 조회에서는 쿼리에, paymentKey 조회에서는 Java 코드에 나뉘어 있었습니다. 읽는 사람이 두 방식을 따로 이해해야 했고, `filter` 한 줄이 권한 검사라는 것도 코드만 봐서는 잘 드러나지 않았습니다. 이 한 줄이 빠지면 다른 가맹점의 paymentKey만 알아도 그 결제를 조회하고, 승인하고, 취소할 수 있게 됩니다.
 
-paymentKey는 전체에서 유일하기 때문에 조회 결과는 최대 한 건입니다. 그래서 SQL에서 가맹점 ID를 함께 거르든, 가져온 뒤 Java에서 비교하든 결과는 같습니다. 다만 주문 번호 조회와 방식이 달라 읽을 때 헷갈릴 수 있어서, 나중에 SQL 조건으로 맞추는 것을 고려하고 있습니다.
+그래서 두 조회 모두 처음부터 자기 가맹점의 결제만 조회하도록 SQL 조건으로 맞췄습니다. `findOwned()`는 승인과 취소에서도 사용하기 때문에, 세 API의 권한 검사가 한 가지 방식으로 정리되었습니다.
 
 결제가 없는 경우와 다른 가맹점의 결제인 경우는 모두 404로 응답합니다. 이유는 [[API-02-결제-승인]]에 정리했습니다.
 
