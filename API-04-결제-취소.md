@@ -26,7 +26,7 @@ long cancelAmount = command.cancelAmount() == null ? payment.getBalanceAmount() 
 
 `Payment.validateCancel()`은 다음을 확인합니다.
 
-- 결제가 `DONE` 또는 `PARTIAL_CANCELED`인지. 승인되어 돈이 나간 결제만 돌려줄 수 있습니다. 아니면 409 `INVALID_STATUS`입니다.
+- 결제가 `DONE` 또는 `PARTIAL_CANCELED`인지. 승인되어 돈이 나간 결제만 돌려줄 수 있습니다. 이미 전체 취소된 결제면 409 `ALREADY_CANCELED_PAYMENT`, 그 밖의 상태면 409 `INVALID_STATUS`입니다.
 - 취소 금액이 0보다 큰지. 아니면 400 `INVALID_AMOUNT`입니다.
 - 취소 금액이 남은 금액 이하인지. 결제한 것보다 많이 돌려주면 안 됩니다. 아니면 400 `EXCEED_CANCEL_AMOUNT`입니다.
 - 부분 취소가 허용된 결제인지. 아니면 남은 금액 전부만 취소할 수 있고, 일부만 취소하려 하면 400 `NOT_PARTIAL_CANCELABLE`입니다.
