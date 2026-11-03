@@ -1,6 +1,6 @@
 **[[Home]]**
 
-## PG-Server
+## 📌 PG-Server
 
 **API**
 - [[API-01-결제-생성]]
@@ -32,10 +32,10 @@
 - [[실험-01-거래-내역-커서-실행-계획-비교]]
 - [[실험-02-LocalDateTime-나노초와-DATETIME6-저장]]
 
-## Card-Server
+## 📌 Card-Server
 
 **문제 해결**
 - [[카드사-문제해결-01-같은-transactionKey-동시-요청이-500으로-응답됨]]
 
-## Infra
+## 📌 Infra
 - [[설계-인프라-구성]]
