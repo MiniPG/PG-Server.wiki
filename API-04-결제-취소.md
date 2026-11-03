@@ -52,23 +52,34 @@ long cancelAmount = command.cancelAmount() == null ? payment.getBalanceAmount() 
 | 카드사 응답 | 결제 | 거래 원장 | 응답 |
 |---|---|---|---|
 | 취소 성공 | 남은 금액 차감, `PARTIAL_CANCELED` 또는 `CANCELED` | DONE | 200 |
-| 거절 | 그대로 | FAILED | 409 CANCEL_FAILED |
-| 응답 없음 | 그대로 | REQUESTED | 503 |
+| 거절 | 그대로 (먼저 차감한 금액을 되돌림) | FAILED | 409 CANCEL_FAILED |
+| 응답 없음 | 남은 금액 차감된 채로 유지 | REQUESTED | 503 |
 
 ### 📌 거절되거나 응답이 없어도 취소 기록은 남깁니다
 
-승인과 마찬가지로 카드사를 부르기 전에 `CANCEL` 거래를 `REQUESTED`로 먼저 저장합니다. 그리고 취소 거절(`CardCancelFailedException`)과 카드사 응답 없음(`CardCompanyUnavailableException`) 두 예외 모두 롤백하지 않도록 했습니다.
-
-```java
-@Transactional(noRollbackFor = {CardCancelFailedException.class, CardCompanyUnavailableException.class})
-```
-
-거절된 취소는 `FAILED`로, 결과를 모르는 취소는 `REQUESTED`로 남은 상태에서 에러 응답이 나갑니다. 이 기록이 있어야 고객이 "환불을 요청했는데 왜 안 되었나요?"라고 물었을 때 언제 얼마를 취소하려다 거절되었는지 답할 수 있습니다. 결제 조회 API의 `cancels`에서 실패한 취소와 결과를 모르는 취소까지 함께 보여주는 것도 이 기록 덕분입니다. → [[API-03-결제-조회]]
+승인과 마찬가지로 카드사를 부르기 전에 `CANCEL` 거래를 `REQUESTED`로 먼저 저장하고 커밋합니다. 카드사가 거절하면 `FAILED`로 바꾸고, 응답이 없으면 `REQUESTED`로 남긴 채 에러로 응답합니다. 이 기록이 있어야 고객이 "환불을 요청했는데 왜 안 되었나요?"라고 물었을 때 언제 얼마를 취소하려다 거절되었는지 답할 수 있습니다. 결제 조회 API의 `cancels`에서 실패한 취소와 결과를 모르는 취소까지 함께 보여주는 것도 이 기록 덕분입니다. → [[API-03-결제-조회]]
 
 ### 📌 취소 사유는 반드시 받습니다
 
 취소 사유(`cancelReason`)가 비어 있으면 400 `CANCEL_REASON_REQUIRED`로 거절합니다. 취소 사유는 취소 거래에 함께 저장되고 조회 응답에도 그대로 나갑니다. 나중에 가맹점이나 고객과 분쟁이 생겼을 때 왜 환불했는지를 확인할 수 있는 근거이기 때문에 필수로 받습니다.
 
-### 📌 카드사 호출을 하나의 트랜잭션 안에서 처리합니다
+### 📌 남은 금액을 먼저 차감하고, 카드사는 트랜잭션 밖에서 호출합니다
 
-승인과 같은 구조입니다. 결제 조회, 거래 저장, 카드사 호출, 결과 반영까지 하나의 트랜잭션으로 처리해서 코드가 단순하고, 카드사 결과와 결제 상태가 함께 반영됩니다. 대신 카드사 응답을 기다리는 동안 DB 커넥션을 계속 잡고 있다는 비용도 승인과 같습니다. → [[API-02-결제-승인]]
+```sql
+UPDATE payment
+SET status = CASE WHEN balance_amount = :amount THEN 'CANCELED' ELSE 'PARTIAL_CANCELED' END,
+    balance_amount = balance_amount - :amount
+WHERE id = :id AND status IN ('DONE', 'PARTIAL_CANCELED') AND balance_amount >= :amount
+```
+
+같은 결제에 부분 취소가 동시에 들어와도 결제 금액보다 많이 환불되지 않도록, 카드사에 요청하기 전에 DB의 현재 잔액을 기준으로 먼저 차감합니다. 잔액이 부족한 요청은 0건이 되어 카드사를 호출하지 않습니다. 차감과 취소 거래 저장을 먼저 커밋하고, 카드사 취소는 트랜잭션 밖에서 호출합니다.
+
+- 카드사가 거절하면 `balance_amount + :amount`로 차감한 금액만 되돌립니다. 그 사이 다른 취소가 차감했을 수 있어 원래 값으로 덮어쓰지 않습니다.
+- 응답이 없으면 되돌리지 않습니다. 카드사가 실제로 환불했을 수 있어서, 되돌린 뒤 다시 취소하면 이중 환불이 될 수 있습니다.
+
+실제로 15,000원이 환불된 재현과 해결 과정은 [[문제해결-06-동시-부분-취소로-결제-금액보다-많이-환불됨]]에 정리했습니다.
+
+---
+
+## 문제
+- [[문제해결-06-동시-부분-취소로-결제-금액보다-많이-환불됨]]
