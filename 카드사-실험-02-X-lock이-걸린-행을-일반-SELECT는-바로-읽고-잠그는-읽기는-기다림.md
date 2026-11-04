@@ -55,9 +55,20 @@ COMMIT;
 
 판단에 쓰는 읽기를 일반 SELECT로 하면, 상대가 잡은 락을 기다리지 않고 스냅샷으로 판단합니다. 같은 행을 두고 판단하는 쪽은 모두 `FOR UPDATE`로 잠가야 한 줄로 섭니다.
 
-Card-Server에서는 취소(`doCancel`)와 망취소(`doReverse`)가 모두 원래 승인 행을 `FOR UPDATE`로 먼저 잠급니다. 한쪽이라도 일반 SELECT로 읽으면, 망취소가 승인을 되돌리는 동안 취소가 스냅샷의 "APPROVED, 취소 합계 0원"을 보고 통과해 3,000원 + 10,000원이 환불됩니다.
+Card-Server에서는 취소(`doCancel`)와 망취소(`doReverse`)가 모두 원래 승인 행을 `FOR UPDATE`로 먼저 잠급니다.
+
+### 추가 확인: 취소 쪽 잠금만 빼면
+
+`findApprovalForUpdate`(취소가 승인 행을 찾는 쿼리)에서 `@Lock(PESSIMISTIC_WRITE)`만 지우고, 부분 취소 3,000원과 망취소를 동시에 보내는 `CardReversalTest.cancelAndReverseConcurrently`를 돌렸습니다. 확인 후 코드는 되돌렸습니다.
+
+```
+[부분 취소·망취소 동시] 취소 성공 / 망취소 200 / 최종 REVERSED
+expected: "APPROVED" but was: "REVERSED"
+```
+
+첫 회차부터 부분 취소와 망취소가 둘 다 성공했습니다. 망취소는 승인 행을 잠갔지만, 취소는 일반 조회로 그 락을 기다리지 않고 "APPROVED, 취소 합계 0원"을 읽어 통과했습니다. 승인 10,000원이 되돌려지고 3,000원 환불도 남아, 13,000원이 고객에게 돌아가는 상태입니다. 같은 행을 두고 판단하는 쪽이 하나라도 잠그지 않으면 락은 막지 못합니다.
 
 ## 한계
 
 - 로컬 MySQL 하나에서 세션 두 개로 순서를 고정해 확인했습니다.
-- 테스트 DB인 H2는 락과 MVCC 동작이 MySQL과 달라, 이 결과를 H2 테스트로 대신할 수 없습니다.
+- 테스트 DB인 H2는 락과 MVCC 동작이 MySQL과 완전히 같지는 않습니다. 아래 추가 확인은 H2 테스트에서 한 것입니다.
