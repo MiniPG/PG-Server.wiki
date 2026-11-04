@@ -84,3 +84,4 @@ WHERE id = :id AND status IN ('DONE', 'PARTIAL_CANCELED') AND balance_amount >= 
 ## 문제
 - [[문제해결-06-동시-부분-취소로-결제-금액보다-많이-환불됨]]
 - [[문제해결-08-카드사-응답이-없으면-결제가-APPROVING에-갇힘]]
+- [[문제해결-09-테스트-DB를-MySQL로-바꾸자-동시-요청의-거절-응답이-틀림]]
