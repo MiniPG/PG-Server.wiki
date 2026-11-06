@@ -41,7 +41,7 @@
 
 **1. 요청 안에서 즉시 망취소**
 
-승인 응답이 없으면 같은 transactionKey로 바로 망취소를 보냅니다. 망취소가 성공하면 결제 ABORTED(`APPROVAL_REVERSED`), 거래 FAILED로 확정하고 200으로 응답합니다. 고객은 약 3~4초 만에 결제 실패, 다시 시도를 봅니다.
+승인 응답이 없으면 같은 transactionKey로 바로 망취소를 보냅니다. 망취소가 성공하면 결제 ABORTED(`APPROVAL_REVERSED`), 거래 FAILED로 확정하고 200으로 응답합니다. 고객은 약 3\~4초 만에 결제 실패, 다시 시도를 봅니다.
 
 ```
 승인 응답 없음 → reverse(같은 키) 성공 → 200, status=ABORTED, 거래 FAILED

@@ -1,6 +1,6 @@
 # 부하 테스트 05. 데드락을 고친 뒤 JFR을 켜고 용량 재측정
 
-결제 만료와 승인의 데드락을 고친 뒤([[부하테스트-문제해결-03-결제-만료-스케줄러와-승인-선점이-데드락]]) 같은 시나리오로 다시 측정했습니다. 이번에는 PG 서버에 JFR을 켜서, 160단계에서 PG 서버 CPU를 무엇이 쓰는지도 함께 봤습니다. 용량은 4차와 같았고(초당 80회 유지, 160회 붕괴), 실패와 데드락은 0건이었습니다. CPU의 약 18~20%가 쿼리 실행이 아니라 **MySQL 드라이버가 SQL을 매번 다시 파싱하는 데** 쓰이고 있었습니다.
+결제 만료와 승인의 데드락을 고친 뒤([[부하테스트-문제해결-03-결제-만료-스케줄러와-승인-선점이-데드락]]) 같은 시나리오로 다시 측정했습니다. 이번에는 PG 서버에 JFR을 켜서, 160단계에서 PG 서버 CPU를 무엇이 쓰는지도 함께 봤습니다. 용량은 4차와 같았고(초당 80회 유지, 160회 붕괴), 실패와 데드락은 0건이었습니다. CPU의 약 18\~20%가 쿼리 실행이 아니라 **MySQL 드라이버가 SQL을 매번 다시 파싱하는 데** 쓰이고 있었습니다.
 
 - 날짜: 2026-11-06 (10:43 ~ 11:02 KST)
 - 관련: [[부하테스트-04-인증-트랜잭션을-없앤-뒤-용량-재측정]] · [[부하테스트-문제해결-03-결제-만료-스케줄러와-승인-선점이-데드락]] · [[개념-JFR과-CPU-프로파일링]] · [[개념-PreparedStatement와-드라이버의-SQL-파싱]]
@@ -103,7 +103,7 @@ java tools/jfr/JfrReport.java results/pg-<시각>.jfr 2026-11-06T10:59:56+09:00 
 
 **덤: 카드사 호출마다 스레드를 2개씩 새로 만듦**
 
-160단계 2분 30초 동안 `SimpleAsyncTaskExecutor-N` 23,941개와 `Thread-N` 23,929개가 새로 만들어졌습니다. MiniPG 코드가 직접 만든 것이 아니라, 카드사 호출에 쓰는 `JdkClientHttpRequestFactory`(Spring)와 JDK `HttpClient` 안에서 만들어졌습니다. 생성 스택은 Spring `OutputStreamPublisher`(요청 본문 쓰기, 기본 executor가 `SimpleAsyncTaskExecutor`)와 `CompletableFuture$ThreadPerTaskExecutor`(HttpClient 내부의 비동기 완료 처리)였습니다. PG 서버는 vCPU 2개라 공용 ForkJoinPool의 병렬도가 1이 되고, 이때 `CompletableFuture`는 작업마다 스레드를 새로 만듭니다. CPU 몫은 1~2%로 작지만 고칠 거리입니다.
+160단계 2분 30초 동안 `SimpleAsyncTaskExecutor-N` 23,941개와 `Thread-N` 23,929개가 새로 만들어졌습니다. MiniPG 코드가 직접 만든 것이 아니라, 카드사 호출에 쓰는 `JdkClientHttpRequestFactory`(Spring)와 JDK `HttpClient` 안에서 만들어졌습니다. 생성 스택은 Spring `OutputStreamPublisher`(요청 본문 쓰기, 기본 executor가 `SimpleAsyncTaskExecutor`)와 `CompletableFuture$ThreadPerTaskExecutor`(HttpClient 내부의 비동기 완료 처리)였습니다. PG 서버는 vCPU 2개라 공용 ForkJoinPool의 병렬도가 1이 되고, 이때 `CompletableFuture`는 작업마다 스레드를 새로 만듭니다. CPU 몫은 1\~2%로 작지만 고칠 거리입니다.
 
 ---
 
@@ -121,9 +121,9 @@ java tools/jfr/JfrReport.java results/pg-<시각>.jfr 2026-11-06T10:59:56+09:00 
 |---|---|---|
 | SHA-256 (인증) | 수 μs라 범인 아님 | 맞음. 1% 안팎 |
 | 카드사 호출 | 기다리는 건 CPU 0, 연결·직렬화·스레드 전환이 수상 | CPU는 HttpClient 1.7%로 작음. 대신 호출마다 스레드 2개 생성을 발견 |
-| 로그 | 조금 | 6~9% |
+| 로그 | 조금 | 6\~9% |
 | JSON, Hibernate 등 | 조금씩 나눠 먹음 | Hibernate 경로가 58%에 걸쳐 있지만, 그 안에서 CPU를 쓴 건 대부분 MySQL 드라이버 |
-| JFR | 오버헤드 1~2% | 약 10%로 예상보다 큼 |
+| JFR | 오버헤드 1\~2% | 약 10%로 예상보다 큼 |
 | 용량 | 80단계 유지, 160단계 붕괴 | 맞음 |
 
 ---
