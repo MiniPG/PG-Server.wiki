@@ -103,7 +103,7 @@ java tools/jfr/JfrReport.java results/pg-<시각>.jfr 2026-11-06T10:59:56+09:00 
 
 **덤: 카드사 호출마다 스레드를 2개씩 새로 만듦**
 
-160단계 2분 30초 동안 `SimpleAsyncTaskExecutor-N` 23,941개와 `Thread-N` 23,929개가 새로 만들어졌습니다. 생성 스택은 Spring `OutputStreamPublisher`(요청 본문 쓰기)와 `CompletableFuture$ThreadPerTaskExecutor`였습니다. PG 서버는 vCPU 2개라 공용 ForkJoinPool의 병렬도가 1이 되고, 이때 `CompletableFuture`는 작업마다 스레드를 새로 만듭니다. CPU 몫은 1~2%로 작지만 고칠 거리입니다.
+160단계 2분 30초 동안 `SimpleAsyncTaskExecutor-N` 23,941개와 `Thread-N` 23,929개가 새로 만들어졌습니다. MiniPG 코드가 직접 만든 것이 아니라, 카드사 호출에 쓰는 `JdkClientHttpRequestFactory`(Spring)와 JDK `HttpClient` 안에서 만들어졌습니다. 생성 스택은 Spring `OutputStreamPublisher`(요청 본문 쓰기, 기본 executor가 `SimpleAsyncTaskExecutor`)와 `CompletableFuture$ThreadPerTaskExecutor`(HttpClient 내부의 비동기 완료 처리)였습니다. PG 서버는 vCPU 2개라 공용 ForkJoinPool의 병렬도가 1이 되고, 이때 `CompletableFuture`는 작업마다 스레드를 새로 만듭니다. CPU 몫은 1~2%로 작지만 고칠 거리입니다.
 
 ---
 
