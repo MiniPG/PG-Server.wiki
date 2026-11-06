@@ -3,6 +3,7 @@
 `@Transactional` 하나는 DB에 실제 쿼리 외에 트랜잭션을 열고 닫는 쿼리를 함께 보냅니다. 요청이 많으면 이 제어 쿼리가 DB 일의 대부분이 될 수 있습니다.
 
 - 관련: [[부하테스트-문제해결-02-인증의-readOnly-트랜잭션이-요청마다-쿼리-6개를-보냄]] · [[개념-OSIV와-커넥션-수명]] · [[카드사-문제해결-01-같은-transactionKey-동시-요청이-500으로-응답됨]]
+- 공식 문서: [Spring Framework: Using @Transactional](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html) · [Programmatic Transaction Management](https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html) · [Spring Data JPA: Transactionality](https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html) · [MySQL 8.0: SET TRANSACTION Statement](https://dev.mysql.com/doc/refman/8.0/en/set-transaction.html)
 
 ---
 

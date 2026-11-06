@@ -3,6 +3,7 @@
 확인과 변경을 쿼리 하나로 합칩니다. `WHERE`에 기대하는 현재 상태를 넣고, 바뀐 행 수(0 또는 1)로 내가 이겼는지 판단합니다.
 
 - 관련: [[개념-일관된-읽기와-잠그는-읽기]] · [[개념-InnoDB-락-종류]] · [[개념-결과-모름과-멱등성]]
+- 공식 문서: [MySQL 8.0: Locks Set by Different SQL Statements in InnoDB](https://dev.mysql.com/doc/refman/8.0/en/innodb-locks-set.html) · [Locking Reads](https://dev.mysql.com/doc/refman/8.0/en/innodb-locking-reads.html) · [Spring Data JPA: JPA Query Methods (@Modifying)](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html) · [@Modifying API](https://docs.spring.io/spring-data/jpa/docs/current/api/org/springframework/data/jpa/repository/Modifying.html)
 
 ---
 

@@ -3,6 +3,7 @@
 OSIV(Open Session In View)는 영속성 컨텍스트(EntityManager)를 요청 끝까지 열어 두어, 컨트롤러·응답 변환에서도 지연 로딩을 할 수 있게 합니다. Spring Boot는 기본으로 켭니다. 대가는 **커넥션을 요청 끝까지 쥘 수 있다**는 것입니다.
 
 - 관련: [[부하테스트-문제해결-01-OSIV가-카드사-대기-중-커넥션을-쥐어-초당-14회에서-무너짐]] · [[문제해결-02-결제-생성-응답의-불필요한-조회와-OSIV-커넥션-점유]] · [[개념-Spring-트랜잭션과-제어-쿼리]] · [[개념-리틀의-법칙과-처리-한계]]
+- 공식 문서: [Spring Boot: SQL Databases (Open EntityManager in View)](https://docs.spring.io/spring-boot/reference/data/sql.html) · [OpenEntityManagerInViewInterceptor API](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/orm/jpa/support/OpenEntityManagerInViewInterceptor.html) · [HikariCP: About Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing)
 
 ---
 

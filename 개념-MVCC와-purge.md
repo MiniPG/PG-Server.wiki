@@ -3,6 +3,7 @@
 InnoDB는 데이터를 바꿀 때 옛 모습을 바로 버리지 않습니다. 다른 트랜잭션이 시작할 때 본 모습을 계속 읽을 수 있게(MVCC) 옛 버전을 남겨 두고, 아무도 필요로 하지 않게 되면 백그라운드의 purge가 치웁니다.
 
 - 관련: [[개념-일관된-읽기와-잠그는-읽기]] · [[개념-InnoDB-락-종류]] · [[개념-데드락]]
+- 공식 문서: [MySQL 8.0: InnoDB Multi-Versioning](https://dev.mysql.com/doc/refman/8.0/en/innodb-multi-versioning.html) · [Purge Configuration](https://dev.mysql.com/doc/refman/8.0/en/innodb-purge-configuration.html) · [InnoDB Standard Monitor and Lock Monitor Output](https://dev.mysql.com/doc/refman/8.0/en/innodb-standard-monitor.html) · [InnoDB INFORMATION_SCHEMA Transaction and Locking Information](https://dev.mysql.com/doc/refman/8.0/en/innodb-information-schema-transactions.html)
 
 ---
 

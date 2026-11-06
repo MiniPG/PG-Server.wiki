@@ -3,6 +3,7 @@
 InnoDB는 행이 아니라 **인덱스 레코드**를 잠급니다. 무엇을, 어디까지 잠그느냐에 따라 네 가지로 나뉩니다.
 
 - 관련: [[개념-데드락]] · [[개념-MVCC와-purge]] · [[개념-일관된-읽기와-잠그는-읽기]] · [[부하테스트-문제해결-03-결제-만료-스케줄러와-승인-선점이-데드락]]
+- 공식 문서: [MySQL 8.0: InnoDB Locking](https://dev.mysql.com/doc/refman/8.0/en/innodb-locking.html) · [Phantom Rows](https://dev.mysql.com/doc/refman/8.0/en/innodb-next-key-locking.html) · [Locks Set by Different SQL Statements in InnoDB](https://dev.mysql.com/doc/refman/8.0/en/innodb-locks-set.html) · [The data_locks Table](https://dev.mysql.com/doc/refman/8.0/en/performance-schema-data-locks-table.html)
 
 ---
 

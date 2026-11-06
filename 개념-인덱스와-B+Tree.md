@@ -3,6 +3,7 @@
 InnoDB 테이블은 PK 순서로 정렬된 B+Tree(클러스터드 인덱스) 자체이고, 보조 인덱스는 따로 정렬된 B+Tree입니다. 보조 인덱스의 리프에는 행 전체가 아니라 PK가 들어 있습니다.
 
 - 관련: [[개념-InnoDB-락-종류]] · [[문제해결-03-거래-내역-커서와-인덱스-순서-불일치]] · [[실험-01-거래-내역-커서-실행-계획-비교]]
+- 공식 문서: [MySQL 8.0: Clustered and Secondary Indexes](https://dev.mysql.com/doc/refman/8.0/en/innodb-index-types.html) · [Multiple-Column Indexes](https://dev.mysql.com/doc/refman/8.0/en/multiple-column-indexes.html) · [How MySQL Uses Indexes](https://dev.mysql.com/doc/refman/8.0/en/mysql-indexes.html) · [EXPLAIN Output Format](https://dev.mysql.com/doc/refman/8.0/en/explain-output.html)
 
 ---
 
