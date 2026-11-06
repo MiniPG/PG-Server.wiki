@@ -26,7 +26,7 @@ InnoDB는 데이터를 바꿀 때 옛 모습을 바로 버리지 않습니다. �
 
 ## 3. MiniPG에서 직접 확인한 것
 
-- 다른 연결에서 `start transaction with consistent snapshot`을 열어 둔 채 결제 3건을 승인하자 history list length가 51이 되었고, 만료 쿼리가 지움 표시된 옛 엔트리 3개를 잠그며 지나갔습니다. purge가 정상일 때는 경계 1개만 잠갔습니다(`ExpirationDeadlockExperimentTest`, [[개념-InnoDB-락-종류]] 3장).
+- 다른 연결에서 `start transaction with consistent snapshot`을 열어 둔 채 결제 3건을 승인하자 history list length가 51이 되었고, 만료 쿼리가 지움 표시된 옛 엔트리 3개를 잠그며 지나갔습니다. purge가 정상일 때는 경계 1개만 잠갔습니다(`ExpirationDeadlockExperimentTest`, [[개념-InnoDB-락-종류]] 4장).
 - 그래서 부하가 클 때만 만료 스케줄러와 승인 선점의 데드락이 나타났습니다. 승인이 초당 수백 건씩 status를 바꾸면 IN_PROGRESS 구역 앞쪽에 지움 표시 엔트리가 쌓이고, 만료가 잠그는 범위가 넓어집니다([[부하테스트-04-인증-트랜잭션을-없앤-뒤-용량-재측정]] 5장).
 
 ## 4. 운영에서 주의할 점
