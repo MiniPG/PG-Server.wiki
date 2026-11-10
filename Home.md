@@ -8,7 +8,18 @@
 
 ## 아키텍처
 
-![MiniPG 아키텍처](images/architecture.png)
+### v2 (지금): PG 서버 2대
+
+![MiniPG 아키텍처 v2](images/architecture-v2.png)
+
+PG 서버를 2대로 늘려 ALB가 라운드 로빈으로 나눕니다. PG DB는 1대를 함께 쓰고, 모든 서버는 같은 AZ에 있습니다. 한 대일 때 약 234 흐름/s에서 PG CPU가 막혔고, 2대에서는 약 350 흐름/s에서 PG DB CPU가 막혔습니다([[부하테스트-12-PG-2대로-늘린-뒤-한계와-먼저-막힌-자원]]).
+
+<details>
+<summary>v1: PG 서버 1대 (부하테스트-01부터 11까지)</summary>
+
+![MiniPG 아키텍처 v1](images/architecture.png)
+
+</details>
 
 | 레포 | 역할 |
 |---|---|
