@@ -12,7 +12,7 @@ MDC(Mapped Diagnostic Context)는 **스레드마다 따로 가진 작은 Map**�
 
 | 내용 | 근거 |
 |---|---|
-| MDC는 정보를 스레드 단위로 관리합니다 ("on a per thread basis") | Logback 문서 |
+| MDC는 정보를 스레드 단위로 관리합니다 (on a per thread basis) | Logback 문서 |
 | SLF4J의 `MDC.put()`은 실제 로깅 구현(우리는 Logback)의 MDC에 일을 넘깁니다 | SLF4J API 문서 |
 | Logback의 구현(`LogbackMDCAdapter`)은 `ThreadLocal<Map<String, String>>`에 값을 둡니다 | 문서에는 없어서 우리가 쓰는 logback-classic 1.5.38 jar의 클래스 파일로 확인 |
 
@@ -52,7 +52,7 @@ Tomcat은 요청 스레드를 풀에서 재사용합니다. 지우지 않으면 
 
 ### 📌 다른 스레드로는 자동으로 넘어가지 않습니다
 
-Logback 문서는 자식 스레드가 부모의 MDC를 자동으로 물려받지 않는다고 합니다("does not automatically inherit"). 스레드 풀(Executor)에 작업을 넘길 때는 넘기기 전에 원래 스레드에서 `MDC.getCopyOfContextMap()`으로 복사하고, 작업의 첫 줄에서 `MDC.setContextMap()`으로 넣으라고 권합니다.
+Logback 문서는 자식 스레드가 부모의 MDC를 자동으로 물려받지 않는다고 합니다(does not automatically inherit). 스레드 풀(Executor)에 작업을 넘길 때는 넘기기 전에 원래 스레드에서 `MDC.getCopyOfContextMap()`으로 복사하고, 작업의 첫 줄에서 `MDC.setContextMap()`으로 넣으라고 권합니다.
 
 ```java
 Map<String, String> context = MDC.getCopyOfContextMap();
@@ -71,10 +71,10 @@ executor.submit(() -> {
 | 곳 | MDC와의 관계 |
 |---|---|
 | 카드사 호출 | 요청 스레드에서 그대로 RestClient를 부르므로 인터셉터가 같은 스레드의 MDC를 읽어 헤더로 보낼 수 있습니다 |
-| 벌크헤드 | 스레드 풀이 아니라 **세마포어**로 고른 이유 중 하나가 "요청 스레드에서 그대로 카드사를 불러 MDC가 이어진다"였습니다. 스레드 풀이었다면 위처럼 복사해야 합니다([[문제해결-12-카드사가-느려지면-카드사와-무관한-결제-생성과-조회까지-멈춤]]) |
+| 벌크헤드 | 스레드 풀이 아니라 **세마포어**로 고른 이유 중 하나가 요청 스레드에서 그대로 카드사를 불러 MDC가 이어진다였습니다. 스레드 풀이었다면 위처럼 복사해야 합니다([[문제해결-12-카드사가-느려지면-카드사와-무관한-결제-생성과-조회까지-멈춤]]) |
 | 실시간 대사 | 스케줄러와 별도 스레드 풀(`reconciliation-N`)에서 돕니다. 원래 요청이 없어 requestId가 없고, 로그는 거래 키로 추적합니다 |
 
 ## 5. 확인하지 않은 것
 
 - 가상 스레드에서 MDC가 어떻게 동작하는지는 아직 문서로 확인하지 않았습니다.
-- Logback 문서에 "예전 버전은 자식 스레드에 MDC를 물려줬다"는 버전별 설명은 없어, 버전 이야기는 적지 않았습니다.
+- Logback 문서에 예전 버전은 자식 스레드에 MDC를 물려줬다는 버전별 설명은 없어, 버전 이야기는 적지 않았습니다.
