@@ -178,3 +178,50 @@ COMMIT                               → 락 해제
 | **유니크 제약 (MiniPG 선택)** | DB가 인덱스에서 보장 | 위반을 예외로 받아 처리하면 됨 ([[API-01-결제-생성]]) |
 
 이름 기반 락과 SERIALIZABLE의 비용은 일반적인 성질을 정리한 것으로, MiniPG에서 측정하지는 않았습니다.
+
+## 6. 유니크 제약은 동시 INSERT를 어떻게 막나
+
+같은 `(m_id, order_id)`로 두 트랜잭션이 거의 동시에 INSERT하면, 두 번째는 바로 실패하지 않고 **첫 번째가 끝날 때까지 기다립니다.** 기다리는 곳은 insert intention 락이 아니라 **중복 레코드에 대한 S 락**입니다.
+
+### INSERT가 거는 락 (공식 문서)
+
+[Locks Set by Different SQL Statements in InnoDB](https://dev.mysql.com/doc/refman/8.0/en/innodb-locks-set.html)의 INSERT 설명입니다.
+
+- INSERT sets an exclusive lock on the inserted row. This lock is an index-record lock, not a next-key lock (that is, there is no gap lock).
+- 넣기 전에 insert intention 락을 겁니다. 이 락은 같은 gap이라도 **다른 위치**에 넣는 트랜잭션끼리는 기다리지 않게 하기 위한 것입니다. 문서 예시로, 4와 7 사이에 5와 6을 넣는 두 트랜잭션은 서로 막지 않습니다.
+- If a duplicate-key error occurs, a shared lock on the duplicate index record is set.
+
+### 같은 키 두 개를 INSERT하면
+
+```
+A: INSERT (m_1, order-1)
+   → 새 인덱스 레코드에 X 락 (아직 커밋 전)
+
+B: INSERT (m_1, order-1)
+   → 유니크 인덱스에서 중복 검사 → A가 넣은 레코드를 발견
+   → 그 레코드에 S 락 요청 → A의 X 락과 부딪힘 → 대기
+
+A가 COMMIT   → X 락 해제 → B는 S 락을 얻고 중복을 확인 → Duplicate entry 오류
+A가 ROLLBACK → X 락 해제, 레코드도 사라짐 → B의 INSERT 진행 → 성공
+```
+
+| 첫 번째 트랜잭션 | 두 번째 트랜잭션 |
+|---|---|
+| 커밋 | 기다렸다가 중복 오류. MiniPG에서는 `DataIntegrityViolationException` → 같은 키 기록이 있으면 재생, 없으면 409 `DUPLICATED` ([[API-01-결제-생성]]) |
+| 롤백 | 기다렸다가 INSERT 성공 |
+
+gap 락이 없으므로, 다른 주문 번호의 INSERT는 이 대기와 상관없이 진행됩니다. 5절의 `SELECT ... FOR UPDATE` 방식과 다른 점입니다.
+
+### 함정: 3개 이상이 동시에 오고 첫 번째가 롤백되면 데드락
+
+같은 문서가 경고하는 예시입니다(This use of a shared lock can result in deadlock should there be multiple sessions trying to insert the same row if another session already has an exclusive lock).
+
+```
+세션 1: INSERT 1  → X 락
+세션 2: INSERT 1  → 중복 → S 락 대기
+세션 3: INSERT 1  → 중복 → S 락 대기
+세션 1: ROLLBACK  → 세션 2, 3이 모두 S 락을 얻음
+→ 세션 2와 3이 각자 넣으려면 X 락이 필요한데, 서로의 S 락 때문에 얻지 못함 → 데드락
+```
+
+InnoDB가 한쪽을 롤백하고 남은 쪽이 INSERT합니다(4절의 데드락 감지). MiniPG에서는 진 쪽이 데드락 오류를 받습니다. 이 경우는 공식 문서의 예시로 정리한 것이고, MiniPG에서 직접 재현하지는 않았습니다.
