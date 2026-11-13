@@ -32,6 +32,39 @@
 
 자세한 설계는 [[문제해결-13-응답을-못-받은-가맹점이-부분-취소를-다시-보내면-한-번-더-환불됨]]에 정리했습니다.
 
+### 📌 유니크 위반을 응답으로 바꾸는 규칙 (흐름도 7단계)
+
+생성에는 유니크 제약이 두 개 걸려 있습니다.
+
+| 테이블 | 제약 | 막는 것 |
+|---|---|---|
+| `payment` | `uk_payment_mid_order_id (m_id, order_id)` | 같은 가맹점의 같은 주문 번호로 결제 두 개 |
+| `idempotency_record` | `uk_idempotency_record (m_id, idempotency_key)` | 같은 가맹점의 같은 멱등 키로 기록 두 개 |
+
+한 트랜잭션에서 결제 INSERT → (키가 있으면) 기록 INSERT 순서로 실행하므로, 어느 쪽이 걸려도 전체가 롤백되고 `DataIntegrityViolationException`이 납니다. `PaymentService.create`는 이 예외를 잡아 `replayIfDuplicated`로 넘깁니다.
+
+```
+키가 없음                → 예외를 그대로 던짐
+키가 있음 → (m_id, 키)로 기록 조회
+   기록 없음             → 예외를 그대로 던짐
+   지문이 다름           → 422 IDEMPOTENCY_KEY_REUSED
+   지문이 같음           → 기록에 저장된 첫 응답으로 200
+그대로 던진 예외 → GlobalExceptionHandler
+   원인 메시지에 uk_payment_mid_order_id가 있으면 → 409 DUPLICATED
+   그 밖                                      → 500 INTERNAL_ERROR
+```
+
+409를 제약 이름으로 좁힌 이유는 [[문제해결-01-필수-값-누락이-중복-에러로-응답됨]]에 있습니다(필수 값 누락까지 중복으로 응답하던 문제).
+
+| 상황 | 걸리는 제약 | 결과 |
+|---|---|---|
+| 키 없이 같은 주문 번호를 두 번 | payment | 두 번째는 409 `DUPLICATED` |
+| 같은 키로 **동시에** 두 번 (둘 다 인터셉터에서 "기록 없음"을 보고 통과) | payment (본문이 같아 주문 번호도 같음) | 두 번째는 롤백된 뒤 첫 번째 기록을 찾아 **같은 paymentKey로 200** |
+| 다른 키로 같은 주문 번호 | payment | 두 번째 키의 기록은 롤백돼 없음 → 409 `DUPLICATED` |
+| 같은 키로 동시에, 주문 번호가 다름 (가맹점 실수) | idempotency_record | 기록은 있지만 지문이 다름 → 422 |
+
+같은 키가 **시간차를 두고** 오면 이 단계까지 오지 않습니다. 멱등 인터셉터(흐름도 4단계)가 기록을 먼저 찾아 바로 돌려줍니다. 이 단계는 거의 동시에 와서 인터셉터를 둘 다 통과한 요청을 DB 제약으로 잡는 **마지막 방어선**입니다.
+
 ### 📌 금액 검증은 Payment 객체가 직접 합니다
 
 `amount ≤ 0`이면 `Payment.create()` 안에서 INVALID_AMOUNT를 던집니다.
