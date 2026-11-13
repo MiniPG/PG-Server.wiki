@@ -91,3 +91,64 @@ MiniPG 승인의 `where id = ?`는 첫 줄이라 그 행만 잠갔고, 만료의
 - 대상이 0건이어도 경계 레코드는 잠깁니다.
 - 지움 표시된 레코드(purge 전)는 경계로 치지 않고 잠그며 지나갑니다([[개념-MVCC와-purge]]).
 - 카드사에서는 X-lock이 걸린 행을 일반 SELECT는 바로 읽고, `FOR SHARE`·`FOR UPDATE`는 기다리는 것을 확인했습니다([[카드사-실험-02-X-lock이-걸린-행을-일반-SELECT는-바로-읽고-잠그는-읽기는-기다림]]).
+
+## 5. 중복을 막을 때: 없는 행을 FOR UPDATE로 잠그면 직렬화되지 않는다
+
+주문 번호 중복을 유니크 제약 없이 코드로 막으려고 하면, 보통 아래처럼 먼저 확인하고 저장합니다.
+
+```java
+if (paymentRepository.existsByMerchantAndOrderId(mId, orderId)) {
+    throw new PgException(ErrorCode.DUPLICATED);
+}
+paymentRepository.save(payment);
+```
+
+### 일반 SELECT로 확인하면: check-then-act 경쟁
+
+```
+요청 A                          요청 B
+exists(order-1) → false
+                                exists(order-1) → false   ← A가 아직 저장 전
+save(order-1) → 성공
+                                save(order-1) → 성공       ← 중복
+```
+
+확인과 저장 사이에 틈이 있어 다른 요청이 끼어듭니다. `@Transactional`을 붙여도 같습니다. REPEATABLE READ의 일반 SELECT는 락을 걸지 않는 일관된 읽기라([[개념-일관된-읽기와-잠그는-읽기]]) 두 요청 모두 없음을 봅니다.
+
+### 확인을 `SELECT ... FOR UPDATE`로 바꾸면: 데드락
+
+없는 행을 잠그는 읽기로 찾으면, 행이 없으니 그 값이 들어갈 자리의 gap이 잠깁니다. 값이 맨 끝이면 supremum까지 잠깁니다. 그런데 공식 문서는 gap 락끼리는 서로 막지 않는다고 설명합니다.
+
+- Gap locks in InnoDB are purely inhibitive, which means that their only purpose is to prevent other transactions from inserting to the gap.
+- Gap locks can co-exist. A gap lock taken by one transaction does not prevent another transaction from taking a gap lock on the same gap.
+
+그래서 두 요청이 동시에 오면 직렬화되지 않습니다.
+
+```
+요청 A                                   요청 B
+SELECT ... FOR UPDATE (order-1 없음)
+  → gap 락
+                                         SELECT ... FOR UPDATE (order-1 없음)
+                                           → gap 락 (A와 함께 가짐, 막히지 않음)
+INSERT order-1
+  → insert intention 락이 B의 gap 락에 막혀 대기
+                                         INSERT order-1
+                                           → A의 gap 락에 막혀 대기
+                     → 서로를 기다림 → 데드락 → InnoDB가 한쪽을 롤백
+```
+
+- 중복은 막히지만, 줄을 세워서가 아니라 **데드락으로** 막힙니다. 진 쪽은 `Deadlock found` 오류를 받아, 처리하지 않으면 500이 됩니다.
+- 같은 gap에 들어갈 **다른 주문 번호의 INSERT까지** 기다립니다. 맨 끝(supremum)이 잠기면 새 주문이 모두 기다릴 수 있습니다.
+- MiniPG에서 실제로 겪었습니다. 카드사에서 승인 없는 키로 망취소가 동시에 오자, 둘 다 없는 행을 `FOR UPDATE`로 잠그고 INSERT하다 데드락이 나 동시 망취소 200건 중 170건이 실패했습니다([[카드사-문제해결-04-승인-없는-키의-동시-망취소가-gap-락-데드락으로-500이-됨]]).
+
+### 방법 비교
+
+| 방법 | 중복 방지 | 비용 |
+|---|---|---|
+| 일반 SELECT로 확인 후 저장 | 못 막음 | - |
+| `SELECT ... FOR UPDATE`로 확인 후 저장 | 데드락으로 막힘 | 데드락 오류 처리, 같은 gap의 다른 INSERT까지 대기 |
+| 이름 기반 락 (MySQL `GET_LOCK`, Redis 락 등) | 같은 키끼리 줄을 세움 | 락을 얻고 푸는 왕복, 풀기를 빠뜨리면 막힘, Redis는 장애 지점이 하나 늘어남 |
+| SERIALIZABLE 격리 수준 | 막히지만 같은 이유로 데드락 가능 | 일반 SELECT까지 잠그는 읽기가 되어 동시성이 크게 떨어짐 |
+| **유니크 제약 (MiniPG 선택)** | DB가 인덱스에서 보장 | 위반을 예외로 받아 처리하면 됨 ([[API-01-결제-생성]]) |
+
+이름 기반 락과 SERIALIZABLE의 비용은 일반적인 성질을 정리한 것으로, MiniPG에서 측정하지는 않았습니다.
