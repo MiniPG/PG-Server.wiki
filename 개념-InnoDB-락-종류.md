@@ -191,15 +191,29 @@ COMMIT                               → 락 해제
 - 넣기 전에 insert intention 락을 겁니다. 이 락은 같은 gap이라도 **다른 위치**에 넣는 트랜잭션끼리는 기다리지 않게 하기 위한 것입니다. 문서 예시로, 4와 7 사이에 5와 6을 넣는 두 트랜잭션은 서로 막지 않습니다.
 - If a duplicate-key error occurs, a shared lock on the duplicate index record is set.
 
+### 락은 행이 아니라 인덱스 레코드에 걸린다
+
+[InnoDB Locking](https://dev.mysql.com/doc/refman/8.0/en/innodb-locking.html) 문서의 설명입니다.
+
+- InnoDB performs row-level locking in such a way that when it searches or scans a table index, it sets shared or exclusive locks on the index records it encounters. Thus, the row-level locks are actually index-record locks.
+- Record locks always lock index records, even if a table is defined with no indexes. For such cases, InnoDB creates a hidden clustered index and uses this index for record locking.
+
+InnoDB의 행 데이터는 클러스터드 인덱스(PK의 B+Tree) 안에 들어 있어서, 행을 잠근다는 말은 곧 인덱스 레코드를 잠근다는 뜻입니다([[개념-인덱스와-B+Tree]]).
+
+`payment`에는 PK, `uk_payment_payment_key`, `uk_payment_mid_order_id` 등 인덱스가 여러 개 있습니다. INSERT는 행 하나를 넣지만 실제로는 **인덱스마다 레코드가 하나씩** 들어가고, 주문 번호 중복 검사는 `uk_payment_mid_order_id` 인덱스에서 일어납니다. 그래서 아래에서 두 번째 트랜잭션이 기다리는 정확한 위치는 첫 번째가 넣은 행이 아니라, **첫 번째가 유니크 인덱스에 넣은 (m_id, order_id) 레코드**입니다.
+
+확인하지 않은 것: 첫 번째 트랜잭션의 X 락이 정확히 어느 인덱스들에 걸리는지, 처음부터 락 구조로 잡히는지 충돌이 생길 때 잡히는지는 문서로 확인하지 못했습니다. 두 트랜잭션을 열어 두고 `performance_schema.data_locks`를 조회하면 직접 볼 수 있습니다(4절의 방법).
+
 ### 같은 키 두 개를 INSERT하면
 
 ```
 A: INSERT (m_1, order-1)
-   → 새 인덱스 레코드에 X 락 (아직 커밋 전)
+   → 클러스터드 인덱스(PK)에 새 레코드
+   → uk_payment_mid_order_id에 (m_1, order-1) 레코드, X 락 (아직 커밋 전)
 
 B: INSERT (m_1, order-1)
-   → 유니크 인덱스에서 중복 검사 → A가 넣은 레코드를 발견
-   → 그 레코드에 S 락 요청 → A의 X 락과 부딪힘 → 대기
+   → uk_payment_mid_order_id에서 중복 검사 → A가 넣은 (m_1, order-1) 레코드를 발견
+   → 그 인덱스 레코드에 S 락 요청 → A의 X 락과 부딪힘 → 대기
 
 A가 COMMIT   → X 락 해제 → B는 S 락을 얻고 중복을 확인 → Duplicate entry 오류
 A가 ROLLBACK → X 락 해제, 레코드도 사라짐 → B의 INSERT 진행 → 성공
