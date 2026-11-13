@@ -3,7 +3,7 @@
 InnoDB는 행이 아니라 **인덱스 레코드**를 잠급니다. 무엇을, 어디까지 잠그느냐에 따라 네 가지로 나뉩니다.
 
 - 관련: [[개념-데드락]] · [[개념-MVCC와-purge]] · [[개념-일관된-읽기와-잠그는-읽기]] · [[부하테스트-문제해결-03-결제-만료-스케줄러와-승인-선점이-데드락]]
-- 공식 문서: [MySQL 8.0: InnoDB Locking](https://dev.mysql.com/doc/refman/8.0/en/innodb-locking.html) · [Phantom Rows](https://dev.mysql.com/doc/refman/8.0/en/innodb-next-key-locking.html) · [Locks Set by Different SQL Statements in InnoDB](https://dev.mysql.com/doc/refman/8.0/en/innodb-locks-set.html) · [The data_locks Table](https://dev.mysql.com/doc/refman/8.0/en/performance-schema-data-locks-table.html)
+- 공식 문서: [MySQL 8.0: InnoDB Locking](https://dev.mysql.com/doc/refman/8.0/en/innodb-locking.html) · [Phantom Rows](https://dev.mysql.com/doc/refman/8.0/en/innodb-next-key-locking.html) · [Locks Set by Different SQL Statements in InnoDB](https://dev.mysql.com/doc/refman/8.0/en/innodb-locks-set.html) · [Deadlock Detection](https://dev.mysql.com/doc/refman/8.0/en/innodb-deadlock-detection.html) · [innodb_lock_wait_timeout](https://dev.mysql.com/doc/refman/8.0/en/innodb-parameters.html#sysvar_innodb_lock_wait_timeout) · [The data_locks Table](https://dev.mysql.com/doc/refman/8.0/en/performance-schema-data-locks-table.html)
 
 ---
 
@@ -140,6 +140,32 @@ INSERT order-1
 - 중복은 막히지만, 줄을 세워서가 아니라 **데드락으로** 막힙니다. 진 쪽은 `Deadlock found` 오류를 받아, 처리하지 않으면 500이 됩니다.
 - 같은 gap에 들어갈 **다른 주문 번호의 INSERT까지** 기다립니다. 맨 끝(supremum)이 잠기면 새 주문이 모두 기다릴 수 있습니다.
 - MiniPG에서 실제로 겪었습니다. 카드사에서 승인 없는 키로 망취소가 동시에 오자, 둘 다 없는 행을 `FOR UPDATE`로 잠그고 INSERT하다 데드락이 나 동시 망취소 200건 중 170건이 실패했습니다([[카드사-문제해결-04-승인-없는-키의-동시-망취소가-gap-락-데드락으로-500이-됨]]).
+
+### 그럼 gap 락을 걸면 INSERT는 영영 못 하나
+
+아닙니다. 세 가지로 정리됩니다.
+
+**1. gap 락을 쥔 트랜잭션 자신은 INSERT할 수 있습니다.** gap 락이 막는 것은 다른 트랜잭션의 INSERT입니다(문서: their only purpose is to prevent other transactions from inserting to the gap). 혼자 들어온 요청은 잠그고, 넣고, 커밋합니다.
+
+```
+요청 A만 있을 때
+SELECT ... FOR UPDATE (order-1 없음) → gap 락
+INSERT order-1                       → 자기 gap 락이라 막히지 않음 → 성공
+COMMIT                               → 락 해제
+```
+
+**2. 락은 트랜잭션이 끝나면 풀립니다.** 문서: All InnoDB locks held by a transaction are released when the transaction is committed or aborted. 다른 트랜잭션의 INSERT는 gap 락을 쥔 트랜잭션이 커밋하거나 롤백할 때까지만 기다립니다. 그래서 락을 쥔 트랜잭션은 짧아야 합니다. 락을 쥔 채 카드사 응답처럼 오래 걸리는 일을 기다리면 그 시간만큼 다른 요청이 줄을 섭니다.
+
+**3. 데드락이면 InnoDB가 한쪽을 끊습니다.** 두 트랜잭션이 서로의 gap 락을 기다리면 둘 다 커밋할 수 없어 끝나지 않습니다. 문서: When deadlock detection is enabled (the default), InnoDB automatically detects transaction deadlocks and rolls back a transaction or transactions to break the deadlock. 보통 바꾼 행 수가 적은 작은 트랜잭션을 롤백하고, 그 트랜잭션의 gap 락이 풀리면서 남은 쪽의 INSERT가 진행됩니다.
+
+데드락이 아니라 그냥 오래 기다리는 경우에는 `innodb_lock_wait_timeout`(기본 50초)이 지나면 기다리던 쪽이 포기하고 오류를 받습니다. MiniPG 테스트 설정은 이 값을 5초로 줄여 씁니다([[문제해결-09-테스트-DB를-MySQL로-바꾸자-동시-요청의-거절-응답이-틀림]]).
+
+| 상황 | 결과 |
+|---|---|
+| 나 혼자 gap 락 → INSERT | 바로 성공 |
+| 남이 gap 락 → 내가 INSERT | 남이 커밋·롤백할 때까지 대기 |
+| 서로 gap 락 → 서로 INSERT (데드락) | InnoDB가 감지해 한쪽 롤백, 다른 쪽 진행 |
+| 오래 대기 (데드락 아님) | 50초(기본) 뒤 기다린 쪽이 오류 |
 
 ### 방법 비교
 
