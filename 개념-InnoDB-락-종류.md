@@ -206,7 +206,7 @@ InnoDB의 행 데이터는 클러스터드 인덱스(PK의 B+Tree) 안에 들어
 | 순서 | 락 | 걸리는 곳 | 목적 |
 |---|---|---|---|
 | ① 넣기 전 | insert intention 락 (gap 종류) | 넣을 위치 앞의 틈(gap) | 이 틈에 넣겠다는 표시. 다른 트랜잭션이 이 틈에 gap 락을 쥐고 있으면 여기서 기다림 |
-| ② 넣은 뒤 | X 레코드 락 | 새로 넣은 인덱스 레코드 | 커밋 전까지 다른 트랜잭션이 이 레코드를 건드리지 못하게 함 |
+| ② 넣은 뒤 | X 레코드 락 (처음에는 암묵적) | 새로 넣은 인덱스 레코드 | 커밋 전까지 다른 트랜잭션이 이 레코드를 건드리지 못하게 함 |
 
 문서도 이 순서로 설명합니다(The following example demonstrates a transaction taking an insert intention lock prior to obtaining an exclusive lock on the inserted record).
 
@@ -225,18 +225,33 @@ lock_mode X locks gap before rec insert intention waiting
 
 그래서 로그에서 `X`만 보고 레코드 락이라고 판단하면 안 되고, 뒤에 붙은 `gap`과 `insert intention`을 같이 봐야 합니다(1절 표의 `X locks gap before rec`, `insert intention` 행).
 
-아래 그림의 X 락은 ②입니다. A의 ①은 그 틈에 gap 락을 쥔 트랜잭션이 없어 바로 지나가므로 그림에 따로 적지 않았습니다. 같은 키 중복에서 부딪히는 것은 A의 ② X 레코드 락과 B의 S 락 요청입니다.
+### ②는 처음에 암묵적 락이다
+
+새로 넣은 레코드의 X 락은 INSERT하는 순간 락 객체로 만들어지지 않습니다. MySQL 팀 블로그의 설명입니다([InnoDB Data Locking Part 2](https://dev.mysql.com/blog-archive/innodb-data-locking-part-2-locks/)).
+
+- INSERT는 락 객체를 만드는 대신 행 헤더에 자기 트랜잭션 ID를 남깁니다. 그 트랜잭션이 진행 중이면 배타적 권한이 있다고 간주합니다(it is cheaper to not create explicit locks for newly inserted rows).
+- 다른 트랜잭션이 이 때문에 기다려야 할 때에야 명시적 락으로 바꿉니다(converts the implicit lock to an explicit lock).
+- 바뀌기 전에는 `performance_schema.data_locks`에 보이지 않습니다.
+
+세컨더리 인덱스는 레코드마다 트랜잭션 ID를 두지 않고 페이지 단위로 그 페이지를 바꾼 최대 트랜잭션 ID를 둡니다. 그래서 세컨더리 인덱스 레코드의 암묵적 락은 이렇게 추론합니다([InnoDB Data Locking Part 2.5](https://dev.mysql.com/blog-archive/innodb-data-locking-part-2-5-locks-deeper-dive/)).
+
+1. 그 페이지의 max_trx_id가 진행 중인 트랜잭션 중 가장 작은 ID보다 작으면, 암묵적 락이 없다고 보고 끝냅니다.
+2. 아니면 클러스터드 인덱스에서 그 행을 찾아 마지막으로 바꾼 트랜잭션 ID를 보고, 그 트랜잭션이 아직 진행 중인지 확인합니다.
+3. 암묵적 락이 있다고 판단되면 명시적 락으로 바꿉니다. 이 락은 항상 `X,REC_NOT_GAP`입니다.
+
+A의 ①은 그 틈에 gap 락을 쥔 트랜잭션이 없어 바로 지나가므로 아래 그림에 따로 적지 않았습니다. 같은 키 중복에서 부딪히는 것은 A의 ② X 레코드 락(B가 와서 명시적으로 바뀐 것)과 B의 S 락 요청입니다.
 
 ### 같은 키 두 개를 INSERT하면
 
 ```
 A: INSERT (m_1, order-1)
-   → 클러스터드 인덱스(PK)에 새 레코드
-   → uk_payment_mid_order_id에 (m_1, order-1) 레코드, X 레코드 락 ② (아직 커밋 전)
+   → 클러스터드 인덱스(PK)와 uk_payment_mid_order_id에 각각 새 레코드
+   → 락 객체는 없음. A가 끝날 때까지 암묵적 락으로 배타 보호 (아직 커밋 전)
 
 B: INSERT (m_1, order-1)
    → uk_payment_mid_order_id에서 중복 검사 → A가 넣은 (m_1, order-1) 레코드를 발견
-   → 그 인덱스 레코드에 S 락 요청 → A의 X 락과 부딪힘 → 대기
+   → InnoDB가 A의 암묵적 락을 명시적 X 락(X,REC_NOT_GAP)으로 바꿈
+   → B는 그 인덱스 레코드에 S 락 요청 → A의 X 락과 부딪힘 → 대기
 
 A가 COMMIT   → X 락 해제 → B는 S 락을 얻고 중복을 확인 → Duplicate entry 오류
 A가 ROLLBACK → X 락 해제, 레코드도 사라짐 → B의 INSERT 진행 → 성공
