@@ -201,12 +201,38 @@ InnoDB의 행 데이터는 클러스터드 인덱스(PK의 B+Tree) 안에 들어
 
 `payment`에는 PK, `uk_payment_payment_key`, `uk_payment_mid_order_id` 등 인덱스가 여러 개 있습니다. INSERT는 행 하나를 넣지만 실제로는 **인덱스마다 레코드가 하나씩** 들어가고, 주문 번호 중복 검사는 `uk_payment_mid_order_id` 인덱스에서 일어납니다. 그래서 아래에서 두 번째 트랜잭션이 기다리는 정확한 위치는 첫 번째가 넣은 행이 아니라, **첫 번째가 유니크 인덱스에 넣은 (m_id, order_id) 레코드**입니다.
 
+### INSERT는 락을 두 번 건다: insert intention 락과 X 레코드 락
+
+| 순서 | 락 | 걸리는 곳 | 목적 |
+|---|---|---|---|
+| ① 넣기 전 | insert intention 락 (gap 종류) | 넣을 위치 앞의 틈(gap) | 이 틈에 넣겠다는 표시. 다른 트랜잭션이 이 틈에 gap 락을 쥐고 있으면 여기서 기다림 |
+| ② 넣은 뒤 | X 레코드 락 | 새로 넣은 인덱스 레코드 | 커밋 전까지 다른 트랜잭션이 이 레코드를 건드리지 못하게 함 |
+
+문서도 이 순서로 설명합니다(The following example demonstrates a transaction taking an insert intention lock prior to obtaining an exclusive lock on the inserted record).
+
+헷갈리는 점은 **insert intention 락도 락 로그에 X로 찍힌다**는 것입니다. 문서의 `SHOW ENGINE INNODB STATUS` 예시입니다.
+
+```
+lock_mode X locks gap before rec insert intention waiting
+```
+
+| 부분 | 뜻 |
+|---|---|
+| `X` | 모드 |
+| `locks gap before rec` | 레코드가 아니라 레코드 앞의 틈을 잠금 |
+| `insert intention` | 락 종류 |
+| `waiting` | 대기 중 |
+
+그래서 로그에서 `X`만 보고 레코드 락이라고 판단하면 안 되고, 뒤에 붙은 `gap`과 `insert intention`을 같이 봐야 합니다(1절 표의 `X locks gap before rec`, `insert intention` 행).
+
+아래 그림의 X 락은 ②입니다. A의 ①은 그 틈에 gap 락을 쥔 트랜잭션이 없어 바로 지나가므로 그림에 따로 적지 않았습니다. 같은 키 중복에서 부딪히는 것은 A의 ② X 레코드 락과 B의 S 락 요청입니다.
+
 ### 같은 키 두 개를 INSERT하면
 
 ```
 A: INSERT (m_1, order-1)
    → 클러스터드 인덱스(PK)에 새 레코드
-   → uk_payment_mid_order_id에 (m_1, order-1) 레코드, X 락 (아직 커밋 전)
+   → uk_payment_mid_order_id에 (m_1, order-1) 레코드, X 레코드 락 ② (아직 커밋 전)
 
 B: INSERT (m_1, order-1)
    → uk_payment_mid_order_id에서 중복 검사 → A가 넣은 (m_1, order-1) 레코드를 발견
