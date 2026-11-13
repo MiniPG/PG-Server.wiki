@@ -15,7 +15,7 @@ InnoDB 테이블은 PK 순서로 정렬된 B+Tree(클러스터드 인덱스) 자
 | 리프에 있는 것 | 행 전체 | 인덱스 컬럼 값 + PK |
 | 보조 인덱스로 찾은 뒤 | - | 다른 컬럼이 필요하면 PK로 클러스터드 인덱스를 다시 찾음 |
 
-리프 페이지는 옆 페이지와 연결되어 있어, 범위 조회는 시작점을 찾은 뒤 리프를 따라 옆으로 읽습니다.
+같은 높이(level)의 인덱스 페이지는 앞뒤 페이지와 이중 연결 리스트로 이어져 있어, 범위 조회는 시작점을 찾은 뒤 리프를 따라 옆으로 읽습니다. MySQL 소스의 페이지 헤더 정의(`fil0types.h`)에 적혀 있습니다: B-tree index pages (FIL_PAGE_TYPE contains FIL_PAGE_INDEX) on the same PAGE_LEVEL are maintained as a doubly linked list via FIL_PAGE_PREV and FIL_PAGE_NEXT in the collation order of the smallest user record on each page ([mysql-server 8.0 `fil0types.h`](https://github.com/mysql/mysql-server/blob/8.0/storage/innobase/include/fil0types.h)).
 
 필요한 컬럼이 모두 보조 인덱스에 있으면 PK로 다시 찾지 않습니다(커버링 인덱스).
 
