@@ -264,6 +264,26 @@ A가 ROLLBACK → X 락 해제, 레코드도 사라짐 → B의 INSERT 진행 �
 
 gap 락이 없으므로, 다른 주문 번호의 INSERT는 이 대기와 상관없이 진행됩니다. 5절의 `SELECT ... FOR UPDATE` 방식과 다른 점입니다.
 
+### 중복을 만난 INSERT가 S 락을 거는 이유
+
+문서에 적힌 동작은 중복 키 오류가 나면 그 중복 인덱스 레코드에 S 락을 건다는 것입니다(If a duplicate-key error occurs, a shared lock on the duplicate index record is set). 이 락이 하는 일은 두 가지입니다.
+
+**1. 상대가 끝날 때까지 기다리게 한다.** B가 중복을 발견한 순간 그 레코드는 아직 커밋되지 않은 A의 레코드일 수 있습니다. A가 롤백하면 B는 성공해야 하고, 커밋하면 중복 오류여야 합니다. B의 S 락 요청이 A의 X 락과 부딪혀, B는 A가 끝날 때까지 기다린 뒤 판정합니다.
+
+**2. 판정한 뒤에도 그 레코드를 붙잡는다.** 락은 트랜잭션이 끝나야 풀리므로, 중복 오류를 받은 B의 트랜잭션이 끝날 때까지 다른 트랜잭션이 그 레코드를 지우거나 바꾸지 못합니다.
+
+### 왜 X가 아니라 S인가
+
+단순 INSERT는 중복된 기존 레코드를 고치지 않고 확인만 합니다. 같은 문서에서 중복이 났을 때 기존 레코드를 **고치는** 문장은 X 락을 겁니다(INSERT ... ON DUPLICATE KEY UPDATE differs from a simple INSERT in that an exclusive lock rather than a shared lock is placed on the row to be updated when a duplicate-key error occurs).
+
+| 문장 | 중복이 나면 기존 레코드를 | 거는 락 |
+|---|---|---|
+| `INSERT` | 확인만 함 → 중복 오류 | S |
+| `INSERT ... ON DUPLICATE KEY UPDATE` | 고침 | X (유니크 키면 next-key, PK면 레코드 락) |
+| `REPLACE` | 바꿈 | X next-key |
+
+S 락끼리는 서로 막지 않습니다. 그래서 같은 키를 넣으려던 트랜잭션이 여럿이면 모두 S 락을 쥘 수 있고, 아래 함정이 여기서 생깁니다.
+
 ### 함정: 3개 이상이 동시에 오고 첫 번째가 롤백되면 데드락
 
 같은 문서가 경고하는 예시입니다(This use of a shared lock can result in deadlock should there be multiple sessions trying to insert the same row if another session already has an exclusive lock).
