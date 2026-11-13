@@ -9,6 +9,8 @@ InnoDB 테이블은 PK 순서로 정렬된 B+Tree(클러스터드 인덱스) 자
 
 ## 1. 구조
 
+![InnoDB 인덱스 구조](images/concept-btree.png)
+
 | | 클러스터드 인덱스 (PK) | 보조 인덱스 |
 |---|---|---|
 | 정렬 기준 | PK | 인덱스 컬럼 → PK |
